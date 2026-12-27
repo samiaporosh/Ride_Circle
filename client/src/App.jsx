@@ -14,6 +14,7 @@ import DriverVehiclePanel from './components/DriverVehiclePanel';
 import AdminDriverPanel from './components/AdminDriverPanel';
 import CreateRidePanel from './components/CreateRidePanel';
 import RideFeedPanel from './components/RideFeedPanel';
+import BookingsPanel from './components/BookingsPanel';
 
 const EMPTY_FORM = {
   full_name: '',
@@ -37,6 +38,7 @@ export default function App() {
   const isRegisteringRef = useRef(false);
   const [tab, setTab] = useState('verification'); // 'rides' | 'create' | 'drivers' | 'verification'
   const [rideRefreshKey, setRideRefreshKey] = useState(0);
+const [bookingRefreshKey, setBookingRefreshKey] = useState(0);
 
   useEffect(() => {
     apiFetch('/departments')
@@ -205,9 +207,16 @@ export default function App() {
             ))}
           </div>
 
-          {tab === 'rides' && (
-            <RideFeedPanel profile={profile} refreshKey={rideRefreshKey} />
-          )}
+       {tab === 'rides' && (
+  <RideFeedPanel
+    profile={profile}
+    refreshKey={rideRefreshKey}
+    onBooked={() => setBookingRefreshKey((k) => k + 1)}
+  />
+)}
+{tab === 'bookings' && (
+  <BookingsPanel refreshKey={bookingRefreshKey} />
+)}
           {tab === 'create' && (
             <CreateRidePanel
               profile={profile}
