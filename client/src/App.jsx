@@ -8,6 +8,12 @@ import {
 } from 'firebase/auth';
 import { auth } from './firebase';
 import { apiFetch } from './api';
+import StudentVerificationCard from './components/StudentVerificationCard';
+import AdminStudentVerifications from './components/AdminStudentVerifications';
+import DriverVehiclePanel from './components/DriverVehiclePanel';
+import AdminDriverPanel from './components/AdminDriverPanel';
+import CreateRidePanel from './components/CreateRidePanel';
+import RideFeedPanel from './components/RideFeedPanel';
 
 const EMPTY_FORM = {
   full_name: '',
@@ -29,6 +35,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const isRegisteringRef = useRef(false);
+  const [tab, setTab] = useState('verification'); // 'rides' | 'create' | 'drivers' | 'verification'
+  const [rideRefreshKey, setRideRefreshKey] = useState(0);
 
   useEffect(() => {
     apiFetch('/departments')
@@ -103,7 +111,6 @@ export default function App() {
       setProfile(data.user);
       setForm(EMPTY_FORM);
     } catch (err) {
-     
       if (cred?.user) {
         await cred.user.delete().catch(() => {});
       }
@@ -155,7 +162,7 @@ export default function App() {
 
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+        <div className="w-full max-w-4xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">RideCircle</h1>
@@ -176,11 +183,52 @@ export default function App() {
             <p><span className="font-medium">Account Role:</span> {profile.role}</p>
           </div>
 
-          {profile.verification_status === 'pending' && (
-            <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-lg p-3">
-              Your student verification is pending admin approval. Ride-sharing features will unlock once approved.
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 bg-slate-100 p-1 rounded-lg text-xs font-medium gap-1">
+            {[
+              { key: 'rides', label: 'Find Rides' },
+              { key: 'create', label: 'Post a Ride' },
+              { key: 'drivers', label: 'Drivers & Vehicles' },
+              {
+                key: 'verification',
+                label: profile.role === 'admin' ? 'Student Verifications' : 'Verification',
+              },
+            ].map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={`py-2 rounded-md cursor-pointer ${
+                  tab === t.key ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'rides' && (
+            <RideFeedPanel profile={profile} refreshKey={rideRefreshKey} />
           )}
+          {tab === 'create' && (
+            <CreateRidePanel
+              profile={profile}
+              onCreated={() => {
+                setRideRefreshKey((k) => k + 1);
+                setTab('rides');
+              }}
+            />
+          )}
+          {tab === 'drivers' &&
+            (profile.role === 'admin' ? (
+              <AdminDriverPanel />
+            ) : (
+              <DriverVehiclePanel profile={profile} />
+            ))}
+          {tab === 'verification' &&
+            (profile.role === 'admin' ? (
+              <AdminStudentVerifications />
+            ) : (
+              <StudentVerificationCard profile={profile} />
+            ))}
 
           <button
             onClick={handleLogout}
