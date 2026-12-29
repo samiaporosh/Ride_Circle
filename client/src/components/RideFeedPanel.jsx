@@ -615,7 +615,7 @@ export default function RideFeedPanel({ profile, refreshKey = 0, onBooked }) {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 text-base font-bold text-[#16221D] rc-track">
                       <span className="truncate">{r.start_location}</span>
-                      <span className="flex-1 min-w-[20px] border-b-2 border-dotted border-[#C3D8CD]" />
+                      <span className="flex-1 min-w-5 border-b-2 border-dotted border-[#C3D8CD]" />
                       <span className="truncate">{r.destination}</span>
                     </div>
                     <p className="text-xs text-[#78847D]">

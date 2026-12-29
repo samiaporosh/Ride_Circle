@@ -4,9 +4,10 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth, googleProvider } from './firebase';
 import { apiFetch } from './api';
 import StudentVerificationCard from './components/StudentVerificationCard';
 import AdminStudentVerifications from './components/AdminStudentVerifications';
@@ -15,6 +16,9 @@ import AdminDriverPanel from './components/AdminDriverPanel';
 import CreateRidePanel from './components/CreateRidePanel';
 import RideFeedPanel from './components/RideFeedPanel';
 import BookingsPanel from './components/BookingsPanel';
+import ActivityPanel from './components/ActivityPanel';
+import AdminOverviewPanel from './components/AdminOverviewPanel';
+import NotificationBell from './components/NotificationBell';
 
 const EMPTY_FORM = {
   full_name: '',
@@ -47,6 +51,29 @@ function BrandMark({ size = 19 }) {
   );
 }
 
+function GoogleIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.72 1.22 9.22 3.6l6.9-6.9C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l8.03 6.23C12.5 13.72 17.77 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.59 28.55c-.48-1.45-.76-2.99-.76-4.55s.27-3.1.76-4.55l-8.03-6.23C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l8.03-6.23z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-8.03 6.23C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
+}
+
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'RC';
@@ -59,6 +86,7 @@ export default function App() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [departments, setDepartments] = useState([]);
   const [profile, setProfile] = useState(null);
+  const [pendingGoogleUser, setPendingGoogleUser] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -79,6 +107,7 @@ export default function App() {
       if (isRegisteringRef.current) return;
       if (!fbUser) {
         setProfile(null);
+        setPendingGoogleUser(null);
         setLoadingAuth(false);
         return;
       }
@@ -87,6 +116,8 @@ export default function App() {
         const data = await apiFetch('/auth/me', {}, token);
         const user = data.user;
         setProfile(user);
+        setPendingGoogleUser(null);
+        setError('');
         setTab(
           user.role === 'admin' || user.verification_status === 'approved'
             ? 'rides'
@@ -94,7 +125,19 @@ export default function App() {
         );
       } catch (err) {
         setProfile(null);
-        setError(err.message);
+        if (err.status === 404) {
+          // Signed into Firebase (e.g. via Google) but needs a BAIUST profile in MySQL
+          setPendingGoogleUser(fbUser);
+          setForm((prev) => ({
+            ...EMPTY_FORM,
+            full_name: prev.full_name || fbUser.displayName || '',
+            email: fbUser.email || '',
+          }));
+          setError('');
+        } else {
+          setPendingGoogleUser(null);
+          setError(err.message);
+        }
       } finally {
         setLoadingAuth(false);
       }
@@ -115,6 +158,22 @@ export default function App() {
       await signInWithEmailAndPassword(auth, form.email.trim(), form.password);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setError('');
+    setMessage('');
+    setSubmitting(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      // onAuthStateChanged handles login OR prompts for BAIUST profile completion
+    } catch (err) {
+      if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+        setError(err.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -158,6 +217,38 @@ export default function App() {
     }
   }
 
+  async function handleCompleteGoogleProfile(e) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    setSubmitting(true);
+    try {
+      const token = await pendingGoogleUser.getIdToken();
+      const data = await apiFetch(
+        '/auth/register',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            student_id: form.student_id,
+            full_name: form.full_name,
+            department_id: form.department_id,
+            batch: form.batch,
+            phone: form.phone,
+          }),
+        },
+        token
+      );
+      setProfile(data.user);
+      setPendingGoogleUser(null);
+      setTab('verification');
+      setForm(EMPTY_FORM);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleForgotPassword() {
     setError('');
     setMessage('');
@@ -178,6 +269,8 @@ export default function App() {
     setMessage('');
     await signOut(auth);
     setProfile(null);
+    setPendingGoogleUser(null);
+    setForm(EMPTY_FORM);
   }
 
   if (loadingAuth) {
@@ -201,6 +294,7 @@ export default function App() {
       { key: 'bookings', label: 'Bookings' },
       { key: 'drivers', label: 'Drivers & Vehicles' },
       { key: 'verification', label: isAdmin ? 'Verifications' : 'Profile' },
+      { key: 'activity', label: isAdmin ? 'Admin' : 'Alerts & Safety' },
     ];
 
     const badgeClasses =
@@ -235,11 +329,16 @@ export default function App() {
           ? 'Verify BAIUST student ID cards before granting campus ride access.'
           : 'Your campus account details and verification status.',
       },
+      activity: {
+  title: isAdmin ? 'Admin overview & logs' : 'Alerts, complaints & safety',
+  sub: isAdmin
+    ? 'Monitor platform stats, users, complaints, refunds, promo codes, and audit logs.'
+    : 'Notifications, complaint reports, saved places, and emergency contacts.',
+},
     };
 
     return (
       <div className="min-h-screen flex flex-col bg-[#F6F5F0]">
-        {/* Sticky Top Navbar */}
         <header className="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur border-b border-[#E2DFD5]">
           <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
             <button
@@ -256,7 +355,6 @@ export default function App() {
               </div>
             </button>
 
-            {/* Desktop Nav */}
             <nav
               aria-label="Primary navigation"
               className="hidden md:flex items-center gap-1 bg-[#EFECE4] p-1 rounded-xl text-xs font-semibold"
@@ -277,8 +375,8 @@ export default function App() {
               ))}
             </nav>
 
-            {/* Right Status + Profile Chip */}
             <div className="flex items-center gap-3 shrink-0">
+              <NotificationBell />
               <span
                 className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold uppercase ${badgeClasses}`}
               >
@@ -305,7 +403,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Mobile Scrollable Nav */}
           <div className="md:hidden border-t border-[#ECE9DF] px-3 py-2 flex gap-1.5 overflow-x-auto no-scrollbar text-xs font-semibold">
             {navItems.map((item) => (
               <button
@@ -324,7 +421,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Workspace */}
         <main className="max-w-6xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6 flex-1 fade-in">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -344,7 +440,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Profile summary header shown on Verification/Profile tab */}
           {tab === 'verification' && !isAdmin && (
             <div className="rc-card p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#ECE9DF] pb-4">
@@ -380,7 +475,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Active Panel */}
           <div className="rc-card p-5 sm:p-6">
             {tab === 'rides' && (
               <RideFeedPanel
@@ -407,6 +501,8 @@ export default function App() {
               ) : (
                 <StudentVerificationCard profile={profile} />
               ))}
+              {tab === 'activity' &&
+  (isAdmin ? <AdminOverviewPanel /> : <ActivityPanel />)}
           </div>
         </main>
 
@@ -417,10 +513,10 @@ export default function App() {
     );
   }
 
-  // Signed-out Split Login / Register Page
+  // Signed-out Split Login / Register / Complete Google Profile Page
   return (
     <main className="min-h-screen bg-[#F6F5F0] flex items-center justify-center p-4 sm:p-6">
-      <div className="rc-card overflow-hidden grid lg:grid-cols-12 w-full max-w-5xl min-h-[600px] fade-in">
+      <div className="rc-card overflow-hidden grid lg:grid-cols-12 w-full max-w-5xl min-h-150 fade-in">
         {/* Left Transit Hero Panel */}
         <section className="lg:col-span-6 bg-[#154233] text-[#F4F6F4] p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
           <svg
@@ -508,63 +604,25 @@ export default function App() {
         {/* Right Form Panel */}
         <section className="lg:col-span-6 p-8 sm:p-10 flex flex-col justify-center bg-white">
           <div className="max-w-sm w-full mx-auto space-y-5">
-            <div>
-              <h2 className="text-2xl font-bold rc-track text-[#16221D]">
-                {mode === 'login' ? 'Welcome back' : 'Create student account'}
-              </h2>
-              <p className="text-sm text-[#52615A] mt-1">
-                {mode === 'login'
-                  ? 'Sign in with your RideCircle account.'
-                  : 'Register with your BAIUST details to get verified.'}
-              </p>
-            </div>
+            {pendingGoogleUser ? (
+              <>
+                <div>
+                  <h2 className="text-2xl font-bold rc-track text-[#16221D]">
+                    Complete your BAIUST profile
+                  </h2>
+                  <p className="text-sm text-[#52615A] mt-1">
+                    Signed in as <strong className="text-[#16221D]">{pendingGoogleUser.email}</strong>.
+                    Add your student details once to finish setup.
+                  </p>
+                </div>
 
-            <div className="grid grid-cols-2 bg-[#EFECE4] p-1 rounded-xl text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                  setMessage('');
-                }}
-                className={`py-2 rounded-lg transition cursor-pointer ${
-                  mode === 'login' ? 'bg-white text-[#16221D] shadow-sm' : 'text-[#52615A]'
-                }`}
-              >
-                Log in
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setError('');
-                  setMessage('');
-                }}
-                className={`py-2 rounded-lg transition cursor-pointer ${
-                  mode === 'register' ? 'bg-white text-[#16221D] shadow-sm' : 'text-[#52615A]'
-                }`}
-              >
-                Register
-              </button>
-            </div>
+                {error && (
+                  <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs rounded-xl p-3">
+                    {error}
+                  </div>
+                )}
 
-            {error && (
-              <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs rounded-xl p-3">
-                {error}
-              </div>
-            )}
-            {message && (
-              <div className="bg-[#E5EFEA] border border-[#C3D8CD] text-[#154233] text-xs rounded-xl p-3">
-                {message}
-              </div>
-            )}
-
-            <form
-              onSubmit={mode === 'login' ? handleLogin : handleRegister}
-              className="space-y-3"
-            >
-              {mode === 'register' && (
-                <>
+                <form onSubmit={handleCompleteGoogleProfile} className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
                       Full name
@@ -638,61 +696,225 @@ export default function App() {
                       className="rc-input tabular"
                     />
                   </div>
-                </>
-              )}
 
-              <div>
-                <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
-                  Email address
-                </label>
-                <input
-                  type="email"
-                  name="email"
-                  value={form.email}
-                  onChange={updateField}
-                  placeholder="student@baiust.ac.bd"
-                  required
-                  className="rc-input"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-[#3C4B44]">Password</label>
-                  {mode === 'login' && (
-                    <button
-                      type="button"
-                      onClick={handleForgotPassword}
-                      className="text-xs font-medium text-[#154233] hover:underline cursor-pointer"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
+                  <button type="submit" disabled={submitting} className="w-full rc-btn-primary py-2.5 mt-1">
+                    {submitting ? 'Saving...' : 'Finish Registration'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full rc-btn-secondary py-2 text-xs"
+                  >
+                    Use a different account
+                  </button>
+                </form>
+              </>
+            ) : (
+              <>
+                <div>
+                  <h2 className="text-2xl font-bold rc-track text-[#16221D]">
+                    {mode === 'login' ? 'Welcome back' : 'Create student account'}
+                  </h2>
+                  <p className="text-sm text-[#52615A] mt-1">
+                    {mode === 'login'
+                      ? 'Sign in with Google or your RideCircle account.'
+                      : 'Register with Google or your BAIUST student details.'}
+                  </p>
                 </div>
-                <input
-                  type="password"
-                  name="password"
-                  value={form.password}
-                  onChange={updateField}
-                  placeholder="Min 6 characters"
-                  minLength={6}
-                  required
-                  className="rc-input"
-                />
-              </div>
 
-              <button type="submit" disabled={submitting} className="w-full rc-btn-primary py-2.5 mt-1">
-                {submitting
-                  ? 'Please wait...'
-                  : mode === 'login'
-                  ? 'Log in to RideCircle'
-                  : 'Create student account'}
-              </button>
-            </form>
+                {/* Google Sign-In Button */}
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={submitting}
+                  className="w-full flex items-center justify-center gap-2.5 bg-white border border-[#CEC9BA] hover:bg-[#F6F5F0] text-[#16221D] font-semibold text-sm py-2.5 rounded-xl transition cursor-pointer disabled:opacity-50"
+                >
+                  <GoogleIcon />
+                  Continue with Google
+                </button>
 
-            <p className="text-xs text-[#78847D] text-center">
-              Exclusively for verified BAIUST students & authorized admins.
-            </p>
+                <div className="flex items-center gap-3 text-xs text-[#78847D]">
+                  <span className="flex-1 h-px bg-[#E2DFD5]" />
+                  <span>or continue with email</span>
+                  <span className="flex-1 h-px bg-[#E2DFD5]" />
+                </div>
+
+                <div className="grid grid-cols-2 bg-[#EFECE4] p-1 rounded-xl text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError('');
+                      setMessage('');
+                    }}
+                    className={`py-2 rounded-lg transition cursor-pointer ${
+                      mode === 'login' ? 'bg-white text-[#16221D] shadow-sm' : 'text-[#52615A]'
+                    }`}
+                  >
+                    Log in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('register');
+                      setError('');
+                      setMessage('');
+                    }}
+                    className={`py-2 rounded-lg transition cursor-pointer ${
+                      mode === 'register' ? 'bg-white text-[#16221D] shadow-sm' : 'text-[#52615A]'
+                    }`}
+                  >
+                    Register
+                  </button>
+                </div>
+
+                {error && (
+                  <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs rounded-xl p-3">
+                    {error}
+                  </div>
+                )}
+                {message && (
+                  <div className="bg-[#E5EFEA] border border-[#C3D8CD] text-[#154233] text-xs rounded-xl p-3">
+                    {message}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={mode === 'login' ? handleLogin : handleRegister}
+                  className="space-y-3"
+                >
+                  {mode === 'register' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                          Full name
+                        </label>
+                        <input
+                          name="full_name"
+                          value={form.full_name}
+                          onChange={updateField}
+                          placeholder="e.g. Rakib Hasan"
+                          required
+                          className="rc-input"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                            Student ID
+                          </label>
+                          <input
+                            name="student_id"
+                            value={form.student_id}
+                            onChange={updateField}
+                            placeholder="1120106"
+                            required
+                            className="rc-input tabular"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                            Batch
+                          </label>
+                          <input
+                            name="batch"
+                            value={form.batch}
+                            onChange={updateField}
+                            placeholder="e.g. 20th"
+                            required
+                            className="rc-input"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                          Department
+                        </label>
+                        <select
+                          name="department_id"
+                          value={form.department_id}
+                          onChange={updateField}
+                          required
+                          className="rc-input bg-white"
+                        >
+                          <option value="">Select department</option>
+                          {departments.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.code} — {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                          Phone number
+                        </label>
+                        <input
+                          name="phone"
+                          value={form.phone}
+                          onChange={updateField}
+                          placeholder="017XXXXXXXX"
+                          required
+                          className="rc-input tabular"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                      Email address
+                    </label>
+                    <input
+                      type="email"
+                      name="email"
+                      value={form.email}
+                      onChange={updateField}
+                      placeholder="student@baiust.ac.bd"
+                      required
+                      className="rc-input"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-[#3C4B44]">Password</label>
+                      {mode === 'login' && (
+                        <button
+                          type="button"
+                          onClick={handleForgotPassword}
+                          className="text-xs font-medium text-[#154233] hover:underline cursor-pointer"
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="password"
+                      name="password"
+                      value={form.password}
+                      onChange={updateField}
+                      placeholder="Min 6 characters"
+                      minLength={6}
+                      required
+                      className="rc-input"
+                    />
+                  </div>
+
+                  <button type="submit" disabled={submitting} className="w-full rc-btn-primary py-2.5 mt-1">
+                    {submitting
+                      ? 'Please wait...'
+                      : mode === 'login'
+                      ? 'Log in to RideCircle'
+                      : 'Create student account'}
+                  </button>
+                </form>
+
+                <p className="text-xs text-[#78847D] text-center">
+                  Exclusively for verified BAIUST students & authorized admins.
+                </p>
+              </>
+            )}
           </div>
         </section>
       </div>

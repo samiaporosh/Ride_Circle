@@ -303,7 +303,7 @@ export default function BookingsPanel({ refreshKey = 0 }) {
                             setRefundInputs((p) => ({ ...p, [payment.id]: e.target.value }))
                           }
                           placeholder="Reason if requesting refund"
-                          className="rc-input flex-1 min-w-[160px] py-1.5 text-xs"
+                          className="rc-input flex-1 min-w-40 py-1.5 text-xs"
                         />
                         <button
                           type="button"
@@ -361,7 +361,7 @@ export default function BookingsPanel({ refreshKey = 0 }) {
                             }))
                           }
                           placeholder="Optional review"
-                          className="rc-input flex-1 min-w-[160px] py-1.5 text-xs"
+                          className="rc-input flex-1 min-w-40 py-1.5 text-xs"
                         />
                         <button
                           type="button"
@@ -380,7 +380,7 @@ export default function BookingsPanel({ refreshKey = 0 }) {
                       value={reasons[b.id] || ''}
                       onChange={(e) => setReasons((p) => ({ ...p, [b.id]: e.target.value }))}
                       placeholder="Optional note / reason"
-                      className="rc-input flex-1 min-w-[160px] py-1.5 text-xs"
+                      className="rc-input flex-1 min-w-40 py-1.5 text-xs"
                     />
                     {view === 'incoming' && b.status === 'pending' && (
                       <>
