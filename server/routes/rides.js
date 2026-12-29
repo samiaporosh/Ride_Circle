@@ -368,5 +368,184 @@ router.patch('/:id/status', verifyFirebaseToken, requireAuthUser, async (req, re
     conn.release();
   }
 });
+// POST /api/rides/requests/:id/offer — approved driver accepts a passenger request
+router.post(
+  '/requests/:id/offer',
+  verifyFirebaseToken,
+  requireAuthUser,
+  requireVerifiedStudent,
+  async (req, res) => {
+    const requestId = Number(req.params.id);
+    const vehicleId = Number(req.body.vehicle_id);
+    const totalSeats = req.body.total_seats ? Number(req.body.total_seats) : null;
+    const farePerSeat = Number(req.body.fare_per_seat);
+    const instructions = String(req.body.instructions || '').trim() || null;
+
+    if (!requestId || !vehicleId || Number.isNaN(farePerSeat) || farePerSeat < 0) {
+      return res.status(400).json({
+        error: 'Valid vehicle and fare per seat (>= 0) are required.',
+      });
+    }
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      // 1. Lock & validate the passenger request
+      const [reqRows] = await conn.query(
+        `SELECT rp.id, rp.author_user_id, rp.route_id, rp.post_type, rp.status,
+                rp.departure_date, rp.departure_time,
+                rr.seats_needed,
+                r.start_location, r.destination,
+                sp.full_name AS passenger_name
+         FROM ride_posts rp
+         JOIN ride_requests rr ON rr.ride_post_id = rp.id
+         JOIN routes r ON r.id = rp.route_id
+         JOIN student_profiles sp ON sp.user_id = rp.author_user_id
+         WHERE rp.id = ?
+         FOR UPDATE`,
+        [requestId]
+      );
+      const request = reqRows[0];
+      if (!request || request.post_type !== 'passenger') {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Passenger ride request not found.' });
+      }
+      if (request.status !== 'active') {
+        await conn.rollback();
+        return res.status(400).json({ error: 'This request is no longer active.' });
+      }
+      if (request.author_user_id === req.user.id) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'You cannot offer a ride on your own request.' });
+      }
+
+      // 2. Verify driver & vehicle approval rules
+      const [dv] = await conn.query(
+        `SELECT id FROM driver_verifications WHERE user_id = ? AND status = 'approved' LIMIT 1`,
+        [req.user.id]
+      );
+      if (dv.length === 0) {
+        await conn.rollback();
+        return res.status(403).json({
+          error: 'Only approved drivers can accept passenger requests.',
+        });
+      }
+
+      const [vh] = await conn.query(
+        `SELECT id, model, seat_capacity, approval_status FROM vehicles
+         WHERE id = ? AND owner_user_id = ?`,
+        [vehicleId, req.user.id]
+      );
+      if (vh.length === 0) {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Selected vehicle not found.' });
+      }
+      if (vh[0].approval_status !== 'approved') {
+        await conn.rollback();
+        return res.status(403).json({
+          error: 'Only approved vehicles can be used to offer rides.',
+        });
+      }
+
+      const finalTotalSeats = totalSeats ?? request.seats_needed;
+      if (!Number.isInteger(finalTotalSeats) || finalTotalSeats < request.seats_needed) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: `Total seats must be at least ${request.seats_needed} to cover this request.`,
+        });
+      }
+      if (finalTotalSeats > vh[0].seat_capacity) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: `Total seats cannot exceed vehicle capacity (${vh[0].seat_capacity}).`,
+        });
+      }
+
+      // 3. Create matching Driver Post & reserve the passenger's seats
+      const [offerPost] = await conn.query(
+        `INSERT INTO ride_posts
+           (author_user_id, route_id, post_type, departure_date, departure_time, instructions, status)
+         VALUES (?, ?, 'driver', ?, ?, ?, 'active')`,
+        [
+          req.user.id,
+          request.route_id,
+          request.departure_date,
+          request.departure_time,
+          instructions,
+        ]
+      );
+      const offerPostId = offerPost.insertId;
+      const availableSeats = finalTotalSeats - request.seats_needed;
+
+      await conn.query(
+        `INSERT INTO ride_offers
+           (ride_post_id, vehicle_id, total_seats, available_seats, fare_per_seat)
+         VALUES (?, ?, ?, ?, ?)`,
+        [offerPostId, vehicleId, finalTotalSeats, availableSeats, farePerSeat]
+      );
+
+      // 4. Create the accepted booking for the passenger
+      const totalFare = Number((request.seats_needed * farePerSeat).toFixed(2));
+      const [bookingResult] = await conn.query(
+        `INSERT INTO bookings
+           (ride_offer_id, passenger_user_id, seats_booked, total_fare, discount_amount, final_fare, status)
+         VALUES (?, ?, ?, ?, 0.00, ?, 'accepted')`,
+        [offerPostId, request.author_user_id, request.seats_needed, totalFare, totalFare]
+      );
+      const bookingId = bookingResult.insertId;
+
+      for (let i = 0; i < request.seats_needed; i++) {
+        await conn.query(
+          `INSERT INTO booking_passengers (booking_id, student_user_id, passenger_name, pickup_stop)
+           VALUES (?, ?, ?, ?)`,
+          [
+            bookingId,
+            i === 0 ? request.author_user_id : null,
+            i === 0 ? request.passenger_name : `Guest ${i + 1}`,
+            request.start_location,
+          ]
+        );
+      }
+
+      await conn.query(
+        `INSERT INTO booking_status_history (booking_id, old_status, new_status, changed_by, reason)
+         VALUES (?, NULL, 'accepted', ?, 'Driver accepted passenger ride request')`,
+        [bookingId, req.user.id]
+      );
+
+      // 5. Mark the passenger request as claimed (inactive)
+      await conn.query(`UPDATE ride_posts SET status = 'inactive' WHERE id = ?`, [requestId]);
+
+      const [driverProfile] = await conn.query(
+        `SELECT full_name FROM student_profiles WHERE user_id = ?`,
+        [req.user.id]
+      );
+      const driverName = driverProfile[0]?.full_name || 'A verified driver';
+
+      await conn.query(
+        `INSERT INTO notifications (user_id, title, message, type)
+         VALUES (?, 'Ride Request Accepted', ?, 'booking')`,
+        [
+          request.author_user_id,
+          `${driverName} accepted your ride request (${request.start_location} → ${request.destination}) with ${vh[0].model} at ৳${farePerSeat.toFixed(0)}/seat. Check your Bookings tab!`,
+        ]
+      );
+
+      await conn.commit();
+      res.status(201).json({
+        message: 'Passenger request accepted! Booking added to your Bookings tab.',
+        booking_id: bookingId,
+        ride_offer_id: offerPostId,
+      });
+    } catch (err) {
+      await conn.rollback();
+      console.error('Offer ride error:', err.message);
+      res.status(500).json({ error: 'Failed to accept passenger request.' });
+    } finally {
+      conn.release();
+    }
+  }
+);
 
 module.exports = router;

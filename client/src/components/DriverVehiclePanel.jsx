@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 
+const STATUS_BADGE = {
+  approved: 'bg-[#E5EFEA] text-[#154233]',
+  pending: 'bg-[#FEF3C7] text-[#A16207]',
+  rejected: 'bg-[#FEE2E2] text-[#B91C1C]',
+};
+
 export default function DriverVehiclePanel({ profile }) {
   const [vehicleTypes, setVehicleTypes] = useState([]);
   const [driverInfo, setDriverInfo] = useState({ is_approved_driver: false, submissions: [] });
@@ -42,7 +48,7 @@ export default function DriverVehiclePanel({ profile }) {
 
   if (profile.role !== 'admin' && profile.verification_status !== 'approved') {
     return (
-      <div className="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-xl p-4">
+      <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#A16207] text-sm rounded-xl p-4">
         Complete student identity verification first before applying as a driver or adding vehicles.
       </div>
     );
@@ -92,183 +98,262 @@ export default function DriverVehiclePanel({ profile }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg p-3">
+        <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs rounded-xl p-3">
           {error}
         </div>
       )}
       {success && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg p-3">
+        <div className="bg-[#E5EFEA] border border-[#C3D8CD] text-[#154233] text-xs font-medium rounded-xl p-3">
           {success}
         </div>
       )}
 
-      {/* Driver License Verification */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900">1. Driver Verification</h3>
+      {/* 1. Driving Licence Verification */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#ECE9DF]">
+          <div>
+            <h2 className="text-base font-bold text-[#16221D] rc-track">1. Driving licence verification</h2>
+            <p className="text-xs text-[#52615A] mt-0.5">
+              Required before you can offer rides or accept passenger requests.
+            </p>
+          </div>
           {driverInfo.is_approved_driver && (
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#E5EFEA] text-[#154233]">
               APPROVED DRIVER
             </span>
           )}
         </div>
 
         {!driverInfo.is_approved_driver && !hasPendingDriver && (
-          <form onSubmit={submitLicense} className="space-y-2.5">
-            <div className="grid sm:grid-cols-2 gap-2.5">
+          <form onSubmit={submitLicense} className="space-y-3 bg-[#F6F5F0] border border-[#E2DFD5] rounded-2xl p-4">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                  Driving license number
+                </label>
+                <input
+                  value={licenseForm.license_number}
+                  onChange={(e) => setLicenseForm((p) => ({ ...p, license_number: e.target.value }))}
+                  placeholder="e.g. CM-2024-88412"
+                  required
+                  className="rc-input tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                  Expiry date
+                </label>
+                <input
+                  type="date"
+                  value={licenseForm.license_expiry}
+                  onChange={(e) => setLicenseForm((p) => ({ ...p, license_expiry: e.target.value }))}
+                  required
+                  className="rc-input"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                Driving license document URL
+              </label>
               <input
-                value={licenseForm.license_number}
-                onChange={(e) => setLicenseForm((p) => ({ ...p, license_number: e.target.value }))}
-                placeholder="Driving license number"
+                type="url"
+                value={licenseForm.license_doc_url}
+                onChange={(e) => setLicenseForm((p) => ({ ...p, license_doc_url: e.target.value }))}
+                placeholder="https://..."
                 required
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-              <input
-                type="date"
-                value={licenseForm.license_expiry}
-                onChange={(e) => setLicenseForm((p) => ({ ...p, license_expiry: e.target.value }))}
-                required
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="rc-input"
               />
             </div>
-            <input
-              type="url"
-              value={licenseForm.license_doc_url}
-              onChange={(e) => setLicenseForm((p) => ({ ...p, license_doc_url: e.target.value }))}
-              placeholder="Driving license photo URL"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 cursor-pointer"
-            >
+            <button type="submit" className="rc-btn-primary">
               Submit Driver Verification
             </button>
           </form>
         )}
 
         {hasPendingDriver && (
-          <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-lg p-3">
+          <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#A16207] text-xs rounded-xl p-3.5">
             Your driving license verification is pending admin approval.
           </div>
         )}
 
         {driverInfo.submissions.length > 0 && (
-          <div className="space-y-1.5">
+          <div className="grid sm:grid-cols-2 gap-3">
             {driverInfo.submissions.map((s) => (
-              <div key={s.id} className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="font-medium">License: {s.license_number}</span>
-                  <span className="uppercase font-semibold text-slate-600">{s.status}</span>
+              <div key={s.id} className="border border-[#E2DFD5] rounded-2xl p-4 text-xs space-y-1.5 bg-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#16221D] tabular">License: {s.license_number}</span>
+                  <span className={`px-2 py-0.5 rounded-full uppercase font-semibold text-[11px] ${STATUS_BADGE[s.status] || 'bg-[#EFECE4] text-[#52615A]'}`}>
+                    {s.status}
+                  </span>
                 </div>
+                <p className="text-[#52615A] tabular">
+                  Expires: {String(s.license_expiry).slice(0, 10)}
+                </p>
+                <a
+                  href={s.license_doc_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#154233] font-semibold hover:underline inline-block"
+                >
+                  View license document ↗
+                </a>
                 {s.rejection_reason && (
-                  <p className="text-red-600 mt-1">Reason: {s.rejection_reason}</p>
+                  <p className="text-[#B91C1C]">Reason: {s.rejection_reason}</p>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Vehicles */}
-      <div className="border-t border-slate-100 pt-4 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-900">2. My Vehicles</h3>
+      {/* 2. Vehicles */}
+      <section className="space-y-4">
+        <div className="pb-3 border-b border-[#ECE9DF]">
+          <h2 className="text-base font-bold text-[#16221D] rc-track">2. My vehicles</h2>
+          <p className="text-xs text-[#52615A] mt-0.5">
+            Add your vehicle and upload registration/fitness document links for approval.
+          </p>
+        </div>
 
-        <form onSubmit={submitVehicle} className="space-y-2.5">
-          <div className="grid sm:grid-cols-2 gap-2.5">
-            <select
-              value={vehicleForm.vehicle_type_id}
-              onChange={(e) => setVehicleForm((p) => ({ ...p, vehicle_type_id: e.target.value }))}
-              required
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              <option value="">Select vehicle type</option>
-              {vehicleTypes.map((vt) => (
-                <option key={vt.id} value={vt.id}>
-                  {vt.name} (max {vt.max_seats} seats)
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min="1"
-              value={vehicleForm.seat_capacity}
-              onChange={(e) => setVehicleForm((p) => ({ ...p, seat_capacity: e.target.value }))}
-              placeholder="Passenger seat capacity"
-              required
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
+        <form onSubmit={submitVehicle} className="space-y-3 bg-[#F6F5F0] border border-[#E2DFD5] rounded-2xl p-4">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                Vehicle type
+              </label>
+              <select
+                value={vehicleForm.vehicle_type_id}
+                onChange={(e) => setVehicleForm((p) => ({ ...p, vehicle_type_id: e.target.value }))}
+                required
+                className="rc-input bg-white"
+              >
+                <option value="">Select vehicle type</option>
+                {vehicleTypes.map((vt) => (
+                  <option key={vt.id} value={vt.id}>
+                    {vt.name} (max {vt.max_seats} seats)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                Passenger seat capacity
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={vehicleForm.seat_capacity}
+                onChange={(e) => setVehicleForm((p) => ({ ...p, seat_capacity: e.target.value }))}
+                placeholder="e.g. 4"
+                required
+                className="rc-input tabular"
+              />
+            </div>
           </div>
-          <div className="grid sm:grid-cols-2 gap-2.5">
-            <input
-              value={vehicleForm.model}
-              onChange={(e) => setVehicleForm((p) => ({ ...p, model: e.target.value }))}
-              placeholder="Model (e.g. Honda CB Hornet)"
-              required
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              value={vehicleForm.registration_number}
-              onChange={(e) =>
-                setVehicleForm((p) => ({ ...p, registration_number: e.target.value }))
-              }
-              placeholder="Registration number"
-              required
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">Model</label>
+              <input
+                value={vehicleForm.model}
+                onChange={(e) => setVehicleForm((p) => ({ ...p, model: e.target.value }))}
+                placeholder="e.g. Toyota Premio or Honda CB Hornet"
+                required
+                className="rc-input"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                Registration number
+              </label>
+              <input
+                value={vehicleForm.registration_number}
+                onChange={(e) =>
+                  setVehicleForm((p) => ({ ...p, registration_number: e.target.value }))
+                }
+                placeholder="e.g. Cumilla-GA-11-2233"
+                required
+                className="rc-input tabular"
+              />
+            </div>
           </div>
-          <div className="grid sm:grid-cols-3 gap-2.5">
-            <select
-              value={vehicleForm.document_type}
-              onChange={(e) => setVehicleForm((p) => ({ ...p, document_type: e.target.value }))}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              <option value="registration">Registration doc</option>
-              <option value="fitness">Fitness doc</option>
-              <option value="tax_token">Tax token</option>
-              <option value="insurance">Insurance</option>
-              <option value="other">Other</option>
-            </select>
-            <input
-              type="url"
-              value={vehicleForm.document_url}
-              onChange={(e) => setVehicleForm((p) => ({ ...p, document_url: e.target.value }))}
-              placeholder="Vehicle document URL"
-              className="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                Document type
+              </label>
+              <select
+                value={vehicleForm.document_type}
+                onChange={(e) => setVehicleForm((p) => ({ ...p, document_type: e.target.value }))}
+                className="rc-input bg-white"
+              >
+                <option value="registration">Registration doc</option>
+                <option value="fitness">Fitness doc</option>
+                <option value="tax_token">Tax token</option>
+                <option value="insurance">Insurance</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-[#3C4B44] mb-1">
+                Vehicle document URL (optional)
+              </label>
+              <input
+                type="url"
+                value={vehicleForm.document_url}
+                onChange={(e) => setVehicleForm((p) => ({ ...p, document_url: e.target.value }))}
+                placeholder="https://..."
+                className="rc-input"
+              />
+            </div>
           </div>
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 cursor-pointer"
-          >
+
+          <button type="submit" className="rc-btn-primary">
             Add Vehicle
           </button>
         </form>
 
         {vehicles.length > 0 && (
-          <div className="space-y-2">
+          <div className="grid sm:grid-cols-2 gap-3">
             {vehicles.map((v) => (
-              <div key={v.id} className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-900">
-                    {v.model} ({v.vehicle_type_name})
+              <div key={v.id} className="border border-[#E2DFD5] rounded-2xl p-4 text-xs space-y-1.5 bg-white">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-[#16221D] text-sm">
+                      {v.model}
+                    </p>
+                    <p className="text-[#52615A] mt-0.5">{v.vehicle_type_name}</p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full uppercase font-semibold text-[11px] ${STATUS_BADGE[v.approval_status] || 'bg-[#EFECE4] text-[#52615A]'}`}>
+                    {v.approval_status}
                   </span>
-                  <span className="uppercase font-semibold text-slate-600">{v.approval_status}</span>
                 </div>
-                <p className="text-slate-600">
-                  Reg: {v.registration_number} • {v.seat_capacity} passenger seat(s)
+                <p className="text-[#52615A] tabular">
+                  Reg: {v.registration_number} · {v.seat_capacity} passenger seat{v.seat_capacity > 1 ? 's' : ''}
                 </p>
+                {v.documents?.map((d) => (
+                  <a
+                    key={d.id}
+                    href={d.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#154233] font-semibold hover:underline block"
+                  >
+                    View {d.document_type} doc ↗
+                  </a>
+                ))}
                 {v.rejection_reason && (
-                  <p className="text-red-600">Reason: {v.rejection_reason}</p>
+                  <p className="text-[#B91C1C]">Reason: {v.rejection_reason}</p>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

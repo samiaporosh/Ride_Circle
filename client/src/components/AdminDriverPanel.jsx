@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 
+const STATUS_BADGE = {
+  approved: 'bg-[#E5EFEA] text-[#154233]',
+  pending: 'bg-[#FEF3C7] text-[#A16207]',
+  rejected: 'bg-[#FEE2E2] text-[#B91C1C]',
+};
+
 export default function AdminDriverPanel() {
   const [subTab, setSubTab] = useState('drivers'); // 'drivers' | 'vehicles'
   const [filter, setFilter] = useState('pending');
   const [items, setItems] = useState([]);
   const [reasons, setReasons] = useState({});
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   async function load() {
+    setLoading(true);
     setError('');
     try {
       const qs = filter === 'all' ? '' : `?status=${filter}`;
@@ -21,6 +29,8 @@ export default function AdminDriverPanel() {
       }
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -46,28 +56,31 @@ export default function AdminDriverPanel() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#ECE9DF]">
+        <div className="flex gap-1 bg-[#EFECE4] p-1 rounded-xl text-xs font-semibold">
           {['drivers', 'vehicles'].map((t) => (
             <button
               key={t}
+              type="button"
               onClick={() => setSubTab(t)}
-              className={`px-3 py-1 rounded capitalize cursor-pointer ${
-                subTab === t ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500'
+              className={`px-3.5 py-1.5 rounded-lg capitalize transition cursor-pointer ${
+                subTab === t ? 'bg-white text-[#16221D] shadow-sm' : 'text-[#52615A]'
               }`}
             >
               {t}
             </button>
           ))}
         </div>
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs">
+
+        <div className="flex gap-1 bg-[#EFECE4] p-1 rounded-xl text-xs font-medium">
           {['pending', 'approved', 'rejected', 'all'].map((tab) => (
             <button
               key={tab}
+              type="button"
               onClick={() => setFilter(tab)}
-              className={`px-2 py-1 rounded capitalize cursor-pointer ${
-                filter === tab ? 'bg-white shadow-sm text-slate-900 font-medium' : 'text-slate-500'
+              className={`px-2.5 py-1 rounded-lg capitalize transition cursor-pointer ${
+                filter === tab ? 'bg-white text-[#16221D] font-semibold shadow-sm' : 'text-[#52615A]'
               }`}
             >
               {tab}
@@ -77,42 +90,47 @@ export default function AdminDriverPanel() {
       </div>
 
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg p-3">
+        <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs rounded-xl p-3">
           {error}
         </div>
       )}
 
-      {items.length === 0 ? (
-        <p className="text-xs text-slate-500">No {filter} {subTab}.</p>
+      {loading ? (
+        <p className="text-sm text-[#52615A] py-8 text-center">Loading {subTab}...</p>
+      ) : items.length === 0 ? (
+        <div className="bg-[#F6F5F0] border border-[#E2DFD5] rounded-2xl p-10 text-center text-sm text-[#52615A]">
+          No {filter} {subTab}.
+        </div>
       ) : (
         <div className="space-y-3">
           {items.map((item) => {
             const status = subTab === 'drivers' ? item.status : item.approval_status;
             return (
-              <div key={item.id} className="border border-slate-200 rounded-xl p-3 text-xs space-y-2">
-                <div className="flex justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-slate-900 text-sm">
+              <div key={item.id} className="border border-[#E2DFD5] rounded-2xl p-5 text-xs space-y-3 bg-white">
+                <div className="flex flex-wrap justify-between items-start gap-3">
+                  <div className="space-y-1">
+                    <p className="font-bold text-[#16221D] text-sm">
                       {item.full_name} ({item.student_id}) — {item.department_code}
                     </p>
                     {subTab === 'drivers' ? (
                       <>
-                        <p className="text-slate-600">
-                          License: {item.license_number} • Exp: {String(item.license_expiry).slice(0, 10)}
+                        <p className="text-[#52615A] tabular">
+                          License: {item.license_number} · Exp: {String(item.license_expiry).slice(0, 10)}
                         </p>
                         <a
                           href={item.license_doc_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-emerald-700 hover:underline"
+                          className="text-[#154233] font-semibold hover:underline inline-block"
                         >
-                          View license document
+                          View license document ↗
                         </a>
                       </>
                     ) : (
                       <>
-                        <p className="text-slate-600">
-                          {item.model} ({item.vehicle_type_name}) • Reg: {item.registration_number} • {item.seat_capacity} seat(s)
+                        <p className="text-[#52615A] tabular">
+                          {item.model} ({item.vehicle_type_name}) · Reg: {item.registration_number} ·{' '}
+                          {item.seat_capacity} seat{item.seat_capacity > 1 ? 's' : ''}
                         </p>
                         {item.documents?.map((d) => (
                           <a
@@ -120,40 +138,47 @@ export default function AdminDriverPanel() {
                             href={d.file_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-emerald-700 hover:underline block"
+                            className="text-[#154233] font-semibold hover:underline block"
                           >
-                            View {d.document_type} doc
+                            View {d.document_type} doc ↗
                           </a>
                         ))}
                       </>
                     )}
                   </div>
-                  <span className="px-2 py-0.5 h-fit rounded-full bg-slate-100 text-slate-700 uppercase font-semibold">
+
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full uppercase font-semibold text-[11px] ${
+                      STATUS_BADGE[status] || 'bg-[#EFECE4] text-[#52615A]'
+                    }`}
+                  >
                     {status}
                   </span>
                 </div>
 
                 {item.rejection_reason && (
-                  <p className="text-red-600">Reason: {item.rejection_reason}</p>
+                  <p className="text-[#B91C1C]">Rejection reason: {item.rejection_reason}</p>
                 )}
 
                 {status === 'pending' && (
-                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-[#ECE9DF]">
                     <input
                       value={reasons[item.id] || ''}
                       onChange={(e) => setReasons((p) => ({ ...p, [item.id]: e.target.value }))}
                       placeholder="Reason (required if rejecting)"
-                      className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                      className="rc-input flex-1 py-1.5 text-xs"
                     />
                     <button
+                      type="button"
                       onClick={() => review(item.id, 'approve')}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
+                      className="rc-btn-primary py-1.5 px-4 text-xs"
                     >
                       Approve
                     </button>
                     <button
+                      type="button"
                       onClick={() => review(item.id, 'reject')}
-                      className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 cursor-pointer"
+                      className="rc-btn-secondary py-1.5 px-4 text-xs text-[#B91C1C]"
                     >
                       Reject
                     </button>

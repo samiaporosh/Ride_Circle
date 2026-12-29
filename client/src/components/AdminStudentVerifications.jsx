@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 
+const STATUS_BADGE = {
+  approved: 'bg-[#E5EFEA] text-[#154233]',
+  pending: 'bg-[#FEF3C7] text-[#A16207]',
+  rejected: 'bg-[#FEE2E2] text-[#B91C1C]',
+};
+
 export default function AdminStudentVerifications() {
   const [filter, setFilter] = useState('pending');
   const [requests, setRequests] = useState([]);
@@ -43,16 +49,19 @@ export default function AdminStudentVerifications() {
   }
 
   return (
-    <div className="border-t border-slate-100 pt-4 space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">Admin: Student Verifications</h2>
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#ECE9DF]">
+        <p className="text-xs font-medium text-[#52615A] tabular">
+          Showing {requests.length} {filter} request{requests.length === 1 ? '' : 's'}
+        </p>
+        <div className="flex gap-1 bg-[#EFECE4] p-1 rounded-xl text-xs font-medium">
           {['pending', 'approved', 'rejected', 'all'].map((tab) => (
             <button
               key={tab}
+              type="button"
               onClick={() => setFilter(tab)}
-              className={`px-2.5 py-1 rounded capitalize cursor-pointer ${
-                filter === tab ? 'bg-white shadow-sm text-slate-900 font-medium' : 'text-slate-500'
+              className={`px-2.5 py-1 rounded-lg capitalize transition cursor-pointer ${
+                filter === tab ? 'bg-white text-[#16221D] font-semibold shadow-sm' : 'text-[#52615A]'
               }`}
             >
               {tab}
@@ -62,63 +71,71 @@ export default function AdminStudentVerifications() {
       </div>
 
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg p-3">
+        <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs rounded-xl p-3">
           {error}
         </div>
       )}
 
       {loading ? (
-        <p className="text-xs text-slate-500">Loading requests...</p>
+        <p className="text-sm text-[#52615A] py-8 text-center">Loading requests...</p>
       ) : requests.length === 0 ? (
-        <p className="text-xs text-slate-500">No {filter} requests.</p>
+        <div className="bg-[#F6F5F0] border border-[#E2DFD5] rounded-2xl p-10 text-center text-sm text-[#52615A]">
+          No {filter} student verification requests.
+        </div>
       ) : (
         <div className="space-y-3">
           {requests.map((r) => (
-            <div key={r.id} className="border border-slate-200 rounded-xl p-3 text-xs space-y-2">
-              <div className="flex justify-between items-start gap-2">
-                <div>
-                  <p className="font-semibold text-slate-900 text-sm">
+            <div key={r.id} className="border border-[#E2DFD5] rounded-2xl p-5 text-xs space-y-3 bg-white">
+              <div className="flex flex-wrap justify-between items-start gap-3">
+                <div className="space-y-1">
+                  <p className="font-bold text-[#16221D] text-sm">
                     {r.full_name} ({r.student_id})
                   </p>
-                  <p className="text-slate-600">
-                    {r.department_code} • Batch {r.batch} • {r.phone}
+                  <p className="text-[#52615A]">
+                    {r.department_code} · Batch {r.batch} · <span className="tabular">{r.phone}</span>
                   </p>
-                  <p className="text-slate-600">University email: {r.university_email}</p>
+                  <p className="text-[#52615A]">University email: {r.university_email}</p>
                   <a
                     href={r.id_card_doc_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-emerald-700 hover:underline break-all"
+                    className="text-[#154233] font-semibold hover:underline inline-block"
                   >
-                    View ID card document
+                    View BAIUST ID card ↗
                   </a>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase font-semibold">
+                <span
+                  className={`px-2.5 py-0.5 rounded-full uppercase font-semibold text-[11px] ${
+                    STATUS_BADGE[r.status] || 'bg-[#EFECE4] text-[#52615A]'
+                  }`}
+                >
                   {r.status}
                 </span>
               </div>
 
               {r.rejection_reason && (
-                <p className="text-red-600">Rejection reason: {r.rejection_reason}</p>
+                <p className="text-[#B91C1C]">Rejection reason: {r.rejection_reason}</p>
               )}
 
               {r.status === 'pending' && (
-                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-[#ECE9DF]">
                   <input
                     value={reasons[r.id] || ''}
                     onChange={(e) => setReasons((p) => ({ ...p, [r.id]: e.target.value }))}
                     placeholder="Reason (required if rejecting)"
-                    className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    className="rc-input flex-1 py-1.5 text-xs"
                   />
                   <button
+                    type="button"
                     onClick={() => handleReview(r.id, 'approve')}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
+                    className="rc-btn-primary py-1.5 px-4 text-xs"
                   >
                     Approve
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleReview(r.id, 'reject')}
-                    className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 cursor-pointer"
+                    className="rc-btn-secondary py-1.5 px-4 text-xs text-[#B91C1C]"
                   >
                     Reject
                   </button>
